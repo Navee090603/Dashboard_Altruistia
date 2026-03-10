@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ lob }} Workflow</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-900 p-6">
+  <div class="max-w-7xl mx-auto">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <a class="text-indigo-700" href="/">← Back</a>
+        <h1 class="text-2xl font-bold">{{ lob|upper }} Workflow</h1>
+      </div>
+      <div id="mail" class="text-xl">✉️</div>
+    </div>
+
+    <div id="steps" class="grid md:grid-cols-4 gap-4 mb-6"></div>
+
+    <div class="grid lg:grid-cols-2 gap-4">
+      <section class="bg-white rounded shadow p-4">
+        <h2 class="font-bold mb-3">Timeline</h2>
+        <div id="timeline" class="space-y-2 max-h-80 overflow-y-auto text-sm"></div>
+      </section>
+      <section class="bg-white rounded shadow p-4">
+        <h2 class="font-bold mb-3">File History</h2>
+        <div id="files" class="space-y-2 max-h-80 overflow-y-auto text-sm"></div>
+      </section>
+    </div>
+  </div>
+
+<script>
+function statusBadge(status){
+  if(status==='completed') return 'bg-emerald-500';
+  if(status==='processing') return 'bg-amber-500';
+  if(status==='failure') return 'bg-rose-500';
+  return 'bg-slate-400';
+}
+
+const ws = new WebSocket(`ws://${location.host}/ws/lob/{{ lob }}`);
+ws.onmessage = (evt) => {
+  const data = JSON.parse(evt.data);
+  if(data.error){ return; }
+
+  document.getElementById('mail').textContent = data.mail_sent ? '📧' : '✉️';
+  document.body.className = data.mail_sent ? 'bg-emerald-50 text-slate-900 p-6' : 'bg-slate-100 text-slate-900 p-6';
+
+  document.getElementById('steps').innerHTML = data.steps.map((s, idx) => `
+    <div class="bg-white rounded shadow p-4">
+      <div class="flex items-center justify-between">
+        <div class="font-bold">${s.name}</div>
+        <span class="h-3 w-3 rounded-full ${statusBadge(s.status)}"></span>
+      </div>
+      <div class="text-sm mt-2">Status: ${s.status}</div>
+      <div class="text-sm">Files: ${s.file_count}</div>
+      <div class="text-sm">Oldest age: ${s.oldest_age_min} min</div>
+      <div class="w-full bg-slate-200 rounded-full h-2.5 mt-3">
+        <div class="h-2.5 rounded-full bg-indigo-600" style="width:${s.progress}%"></div>
+      </div>
+      <div class="text-xs mt-1">Progress: ${s.progress}%</div>
+      ${idx < data.steps.length - 1 ? '<div class="text-center text-xl mt-2">→</div>' : ''}
+    </div>
+  `).join('');
+
+  document.getElementById('timeline').innerHTML = data.timeline.map(e =>
+    `<div class="border-b pb-1"><b>[${e.severity}]</b> ${e.created_at} - ${e.message}</div>`
+  ).join('');
+
+  document.getElementById('files').innerHTML = data.file_history.map(f =>
+    `<div class="border-b pb-1">${f.step} | ${f.file_name} | size=${f.size_bytes} | first=${f.first_seen}</div>`
+  ).join('');
+};
+</script>
+</body>
+</html>
