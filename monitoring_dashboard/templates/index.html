@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Automation Monitoring</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+</head>
+<body class="bg-slate-100 text-slate-900">
+  <div class="min-h-screen flex">
+    <aside id="menu" class="fixed z-20 left-0 top-0 h-full w-64 bg-slate-900 text-white p-5 transform -translate-x-full transition">
+      <h2 class="text-xl font-bold mb-4">Menu</h2>
+      <ul class="space-y-3">
+        <li>Email alerts</li>
+        <li>Workflow logs</li>
+        <li>System events</li>
+        <li>Configuration</li>
+      </ul>
+    </aside>
+
+    <main class="flex-1 p-6">
+      <div class="flex justify-between items-center mb-6">
+        <div class="flex items-center gap-3">
+          <button onclick="toggleMenu()" class="bg-slate-800 text-white px-3 py-2 rounded">☰</button>
+          <h1 class="text-2xl font-bold">Automation Monitoring Dashboard</h1>
+        </div>
+        <div id="clock" class="text-lg font-semibold bg-white px-4 py-2 rounded shadow"></div>
+      </div>
+
+      <div class="bg-white rounded shadow p-4 mb-4">
+        <div class="flex gap-2">
+          <input id="search" type="text" placeholder="Search by LOB or file name" class="border rounded px-3 py-2 w-full" />
+          <button onclick="doSearch()" class="bg-indigo-600 text-white px-4 py-2 rounded">Search</button>
+          <button class="bg-green-600 text-white px-4 py-2 rounded">Live Events</button>
+          <button class="bg-slate-600 text-white px-4 py-2 rounded">LOB List</button>
+        </div>
+        <div id="search-results" class="mt-3 text-sm"></div>
+      </div>
+
+      <div id="lob-grid" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+      <div class="bg-white rounded shadow p-4 mt-6">
+        <h2 class="font-bold mb-2">Live Events</h2>
+        <div id="events" class="max-h-64 overflow-y-auto text-sm space-y-2"></div>
+      </div>
+    </main>
+  </div>
+
+<script>
+function toggleMenu(){
+  const menu = document.getElementById('menu');
+  menu.classList.toggle('-translate-x-full');
+}
+
+setInterval(()=>{
+  document.getElementById('clock').textContent = new Date().toLocaleString();
+},1000);
+
+async function doSearch(){
+  const q = document.getElementById('search').value;
+  const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+  const data = await res.json();
+  const container = document.getElementById('search-results');
+  if(!data.length){container.innerHTML='No results'; return;}
+  container.innerHTML = data.map(item => `<div class="py-1">${item.lob} | ${item.step} | ${item.file_name}</div>`).join('');
+}
+
+function statusClass(status){
+  if(status==='completed') return 'bg-emerald-100 border-emerald-500';
+  if(status==='processing') return 'bg-amber-100 border-amber-500';
+  if(status==='failure') return 'bg-rose-100 border-rose-500';
+  return 'bg-slate-100 border-slate-400';
+}
+
+const ws = new WebSocket(`ws://${location.host}/ws/dashboard`);
+ws.onmessage = (evt)=>{
+  const data = JSON.parse(evt.data);
+  document.getElementById('lob-grid').innerHTML = data.lobs.map(l => `
+    <a href="/lob/${l.lob}" class="block border-l-4 rounded shadow p-4 ${statusClass(l.overall)}">
+      <div class="flex justify-between"><h3 class="font-bold text-lg">${l.lob}</h3><span>${l.mail_sent ? '📧' : '✉️'}</span></div>
+      <p class="text-sm mt-2">Overall: <b>${l.overall}</b></p>
+      <p class="text-sm">Active files: ${l.active_files}</p>
+    </a>
+  `).join('');
+
+  document.getElementById('events').innerHTML = data.events.map(e =>
+    `<div class="border-b pb-1"><b>[${e.severity}]</b> ${e.lob} ${e.step || ''} ${e.file_name || ''} - ${e.message}</div>`
+  ).join('');
+};
+</script>
+</body>
+</html>
